@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>오늘의 급식 - 스마트 식단표</title>
+    
+    <!-- Tailwind CSS CDN 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Pretendard & Noto Sans KR (가독성 높은 한글 폰트) -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    
+    <!-- Lucide Icons CDN (깔끔한 UI 아이콘) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+                    },
+                    colors: {
+                        pastel: {
+                            cream: '#FDFBF7',
+                            mint: '#E8F5E9',
+                            mintDark: '#2E7D32',
+                            peach: '#FFF3E0',
+                            peachDark: '#EF6C00',
+                            blue: '#E3F2FD',
+                            blueDark: '#1565C0',
+                            rose: '#FFEBEE',
+                            roseDark: '#C62828'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 모바일 가로 스크롤 방지 및 부드러운 터치 스크롤 설정 */
+        html, body {
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            background-color: #F3F4F6;
+        }
+        /* 커스텀 스크롤바 숨김 (모달 내부 등) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Date Input 기본 아이콘 커스텀 영역 확보 */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: auto;
+            height: auto;
+            color: transparent;
+            background: transparent;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+    <!-- =====================================================================
+         [메인 앱 컨테이너] 
+         모바일에서는 100% 너비, PC에서는 최대 480px 중앙 정렬 카드 형태로 표시
+         ===================================================================== -->
+    <div class="min-h-screen max-w-[480px] mx-auto bg-pastel-cream shadow-xl flex flex-col relative border-x border-slate-200/60">
+        
+        <!-- 1. 상단 헤더 영역 (학교 정보 및 알레르기 설정 버튼) -->
+        <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <!-- 현재 선택된 학교 표시 & 학교 변경 버튼 (최소 터치 높이 44px 확보) -->
+                <button id="btnOpenSchoolModal" type="button" 
+                    class="min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 hover:bg-slate-100 active:scale-[0.98] transition-all text-left border border-slate-200/70 flex-1 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <i data-lucide="school" class="w-4 h-4"></i>
+                    </div>
+                    <div class="truncate">
+                        <div class="flex items-center gap-1">
+                            <span id="displaySchoolName" class="font-bold text-base text-slate-900 truncate">대전장대중학교</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                        </div>
+                        <p id="displaySchoolCode" class="text-[11px] text-slate-400 font-medium">대전광역시교육청 (7451044)</p>
+                    </div>
+                </button>
+
+                <!-- 선택된 알레르기 요약 배지 & 초기화 버튼 -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span id="allergyActiveSummary" class="hidden px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">
+                        0개 선택
+                    </span>
+                    <button id="btnResetAllergyQuick" type="button" title="알레르기 선택 초기화"
+                        class="hidden min-h-[44px] px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold active:scale-95 transition-all flex items-center gap-1">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>초기화</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. 상단 알레르기 유발 식품 필터칩 영역 (4x4 그리드, 원클릭 즉시 적용) -->
+        <section class="bg-white px-3.5 pt-2.5 pb-3 border-b border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-1.5">
+                    <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600"></i>
+                    <span class="text-xs font-extrabold text-slate-700">알레르기 필터 (터치하여 즉시 강조)</span>
+                </div>
+                <span class="text-[11px] font-medium text-slate-400">주요 16종 (4×4)</span>
+            </div>
+            
+            <!-- 한 화면에 4x4(4행 4열) 그리드로 16개 알레르기 항목이 모두 보이도록 배치 -->
+            <div id="allergyFilterChipsContainer" class="grid grid-cols-4 grid-rows-4 gap-1.5">
+                <!-- JS에서 1~16번 둥근 알약 필터칩이 4x4 그리드로 동적 생성됩니다 -->
+            </div>
+        </section>
+
+        <!-- 3. 날짜 탐색 네비게이션 영역 -->
+        <section class="bg-white px-4 pt-3 pb-3.5 border-b border-slate-100 shadow-2xs z-10">
+            <div class="flex items-center justify-between gap-1.5">
+                <!-- 이전 날 버튼 (터치 영역 44px 이상) -->
+                <button id="btnPrevDay" type="button" aria-label="이전 날"
+                    class="min-w-[46px] min-h-[46px] rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors border border-slate-200/60">
+                    <i data-lucide="chevron-left" class="w-6 h-6"></i>
+                </button>
+
+                <!-- 중앙 날짜 선택기 (Date Picker 트리거) -->
+                <div class="relative flex-1 min-h-[46px] rounded-2xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/60 flex items-center justify-center px-3 transition-colors">
+                    <input type="date" id="datePicker" aria-label="날짜 선택" class="opacity-0 absolute inset-0 w-full h-full z-10 cursor-pointer">
+                    <div class="flex items-center gap-2 pointer-events-none">
+                        <i data-lucide="calendar" class="w-4 h-4 text-emerald-600"></i>
+                        <span id="displayDateText" class="font-bold text-base sm:text-lg text-slate-800 tracking-tight">2026년 11월 26일 (목)</span>
+                    </div>
+                </div>
+
+                <!-- 오늘 버튼 (터치 영역 44px 이상) -->
+                <button id="btnToday" type="button"
+                    class="min-h-[46px] px-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-sm shadow-sm shadow-emerald-200 transition-all shrink-0">
+                    오늘
+                </button>
+
+                <!-- 다음 날 버튼 (터치 영역 44px 이상) -->
+                <button id="btnNextDay" type="button" aria-label="다음 날"
+                    class="min-w-[46px] min-h-[46px] rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors border border-slate-200/60">
+                    <i data-lucide="chevron-right" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <!-- 샘플 모드 안내 배너 (API 키 오류 또는 샘플 데이터 작동 시 표시) -->
+            <div id="apiNoticeBanner" class="hidden mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                <span id="apiNoticeText">안내 메시지가 여기에 표시됩니다.</span>
+            </div>
+        </section>
+
+        <!-- 4. 하단 메인 식단표 콘텐츠 영역 (오늘의 중식 등 식단 카드 배치) -->
+        <main id="mealContentArea" class="flex-1 p-4 space-y-4 pb-10">
+            <!-- JavaScript에 의해 로딩 스켈레톤 / 급식 카드 / 빈 상태 화면이 동적으로 렌더링됩니다 -->
+        </main>
+
+        <!-- 5. 하단 푸터 (알레르기 번호 안내 요약) -->
+        <footer class="px-5 py-6 bg-slate-100/80 border-t border-slate-200/60 text-xs text-slate-500 space-y-2">
+            <div class="flex items-center gap-1.5 font-semibold text-slate-600">
+                <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                <span>알레르기 유발 식품 표시 안내 (식약처 기준)</span>
+            </div>
+            <p class="leading-relaxed text-[11px] text-slate-400">
+                1.난류 2.우유 3.메밀 4.땅콩 5.대두 6.밀 7.고등어 8.게 9.새우 10.돼지고기 11.복숭아 12.토마토 13.아황산류 14.호두 15.닭고기 16.쇠고기 17.오징어 18.조개류(굴,전복,홍합 포함) 19.잣
+            </p>
+            <p class="text-[11px] text-slate-400 pt-1">데이터 출처: 나이스(NEIS) 교육정보 개방 포털</p>
+        </footer>
+    </div>
+
+    <!-- =====================================================================
+         [모달] 학교 조회 및 선택 모달
+         ===================================================================== -->
+    <div id="schoolModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+            <!-- 모달 헤더 -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">학교 조회 및 변경</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">학교명으로 검색하여 선택하면 자동 저장됩니다.</p>
+                </div>
+                <button id="btnCloseSchoolModal" type="button" class="min-w-[44px] min-h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- 학교 검색 폼 -->
+            <div class="p-4 border-b border-slate-100 bg-slate-50/70 space-y-2.5">
+                <div class="flex gap-2">
+                    <select id="selectEduOffice" aria-label="시도교육청 선택"
+                        class="min-h-[46px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-700 focus:outline-none focus:border-emerald-500">
+                        <option value="">전체 교육청</option>
+                        <option value="G10" selected>대전광역시교육청</option>
+                        <option value="B10">서울특별시교육청</option>
+                        <option value="C10">부산광역시교육청</option>
+                        <option value="D10">대구광역시교육청</option>
+                        <option value="E10">인천광역시교육청</option>
+                        <option value="F10">광주광역시교육청</option>
+                        <option value="H10">울산광역시교육청</option>
+                        <option value="I10">세종특별자치시교육청</option>
+                        <option value="J10">경기도교육청</option>
+                        <option value="K10">강원특별자치도교육청</option>
+                        <option value="M10">충청북도교육청</option>
+                        <option value="N10">충청남도교육청</option>
+                        <option value="P10">전북특별자치도교육청</option>
+                        <option value="Q10">전라남도교육청</option>
+                        <option value="R10">경상북도교육청</option>
+                        <option value="S10">경상남도교육청</option>
+                        <option value="T10">제주특별자치도교육청</option>
+                    </select>
+                    <input type="text" id="inputSchoolSearch" placeholder="예: 대전장대중학교" value="대전장대중학교"
+                        class="min-h-[46px] flex-1 min-w-0 px-3.5 rounded-xl bg-white border border-slate-200 text-sm font-medium focus:outline-none focus:border-emerald-500">
+                </div>
+                <button id="btnSearchSchool" type="button"
+                    class="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-1.5 transition-colors">
+                    <i data-lucide="search" class="w-4 h-4"></i>
+                    <span>학교 검색하기</span>
+                </button>
+            </div>
+
+            <!-- 검색 결과 목록 -->
+            <div id="schoolSearchResults" class="p-4 overflow-y-auto flex-1 space-y-2 min-h-[200px]">
+                <!-- 기본 추천 학교(대전장대중학교) 및 API 검색 결과가 표시됨 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         [JavaScript 비즈니스 로직]
+         ===================================================================== -->
+    <script>
+        /**
+         * ===================================================================
+         * [설정 영역] 나이스(NEIS) 오픈 API 인증키 설정
+         * 발급받은 인증키를 아래 변수에 입력하세요.
+         * ===================================================================
+         */
+        const API_KEY = "75a11914bfcd4a9eab0f07147f4f21f9";
+
+        // 나이스 API 기본 엔드포인트
+        const NEIS_MEAL_API_URL = "https://open.neis.go.kr/hub/mealServiceDietInfo";
+        const NEIS_SCHOOL_API_URL = "https://open.neis.go.kr/hub/schoolInfo";
+
+        // 기본 학교 정보 (요구사항: 대전장대중학교 / 시도교육청코드: G10 / 행정표준코드: 7451044)
+        const DEFAULT_SCHOOL = {
+            ATPT_OFCDC_SC_CODE: "G10",
+            ATPT_OFCDC_SC_NM: "대전광역시교육청",
+            SD_SCHUL_CODE: "7451044",
+            SCHUL_NM: "대전장대중학교",
+            ORG_RDNMA: "대전광역시 유성구 장대로 71"
+        };
+
+        // 식약처 기준 알레르기 유발 식품 19종 매핑 테이블
+        const ALLERGY_MAP = {
+            1: "난류(계란)",
+            2: "우유",
+            3: "메밀",
+            4: "땅콩",
+            5: "대두(콩)",
+            6: "밀",
+            7: "고등어",
+            8: "게",
+            9: "새우",
+            10: "돼지고기",
+            11: "복숭아",
+            12: "토마토",
+            13: "아황산류",
+            14: "호두",
+            15: "닭고기",
+            16: "쇠고기",
+            17: "오징어",
+            18: "조개류",
+            19: "잣"
+        };
+
+        // 로컬 스토리지 저장 키 상수
+        const STORAGE_KEYS = {
+            SCHOOL: "neis_selected_school_v1",
+            ALLERGIES: "neis_user_allergies_v1"
+        };
+
+        // 전역 애플리케이션 상태(State)
+        let appState = {
+            selectedSchool: { ...DEFAULT_SCHOOL },
+            selectedAllergies: [], // 예: [1, 2, 6]
+            currentDate: new Date(), // 현재 조회 중인 날짜 객체
+            lastFetchedMeals: []     // 현재 화면에 표시된 식단 데이터 캐시
+        };
+
+        /**
+         * ===================================================================
+         * [초기화 함수] 페이지 로드 시 실행
+         * ===================================================================
+         */
+        document.addEventListener("DOMContentLoaded", () => {
+            loadSavedSettings();
+            updateSchoolHeaderUI();
+            updateAllergySummaryUI();
+            renderAllergyFilterChips();
+            updateDateUI();
+            bindEvents();
+            fetchAndRenderMeals();
+            lucide.createIcons();
+        });
+
+        /**
+         * localStorage에서 저장된 학교 정보 및 알레르기 설정 불러오기
+         */
+        function loadSavedSettings() {
+            try {
+                const savedSchool = localStorage.getItem(STORAGE_KEYS.SCHOOL);
+                if (savedSchool) {
+                    const parsed = JSON.parse(savedSchool);
+                    if (parsed && parsed.ATPT_OFCDC_SC_CODE && parsed.SD_SCHUL_CODE) {
+                        appState.selectedSchool = parsed;
+                    }
+                }
+
+                const savedAllergies = localStorage.getItem(STORAGE_KEYS.ALLERGIES);
+                if (savedAllergies) {
+                    const parsedAllergies = JSON.parse(savedAllergies);
+                    if (Array.isArray(parsedAllergies)) {
+                        appState.selectedAllergies = parsedAllergies.map(Number);
+                    }
+                }
+            } catch (err) {
+                console.warn("저장된 설정을 불러오는 중 오류가 발생했습니다:", err);
+            }
+        }
+
+        /**
+         * ===================================================================
+         * [급식 식단 조회 및 렌더링 핵심 로직]
+         * ===================================================================
+         */
+        async function fetchAndRenderMeals() {
+            const contentArea = document.getElementById("mealContentArea");
+            const noticeBanner = document.getElementById("apiNoticeBanner");
+            const noticeText = document.getElementById("apiNoticeText");
+
+            // 로딩 스켈레톤 UI 표시
+            contentArea.innerHTML = `
+                <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 animate-pulse space-y-4">
+                    <div class="flex justify-between items-center">
+                        <div class="h-7 w-28 bg-slate-200 rounded-full"></div>
+                        <div class="h-6 w-20 bg-slate-200 rounded-full"></div>
+                    </div>
+                    <div class="space-y-3 pt-2">
+                        <div class="h-11 bg-slate-100 rounded-2xl w-full"></div>
+                        <div class="h-11 bg-slate-100 rounded-2xl w-full"></div>
+                        <div class="h-11 bg-slate-100 rounded-2xl w-5/6"></div>
+                        <div class="h-11 bg-slate-100 rounded-2xl w-4/6"></div>
+                    </div>
+                </div>
+            `;
+
+            const targetYmd = formatDateToYYYYMMDD(appState.currentDate);
+            const { ATPT_OFCDC_SC_CODE, SD_SCHUL_CODE } = appState.selectedSchool;
+
+            // API 인증키가 비어있거나 기본 플레이스홀더인 경우 샘플 모드로 안전하게 동작
+            if (!API_KEY || API_KEY === "여기에_인증키_입력") {
+                noticeBanner.classList.remove("hidden");
+                noticeText.textContent = "API 인증키가 미설정 상태이므로 샘플 급식 데이터로 표시됩니다.";
+                const sampleMeals = getSampleMealData(targetYmd);
+                appState.lastFetchedMeals = sampleMeals;
+                renderMealCards(sampleMeals);
+                return;
+            }
+
+            try {
+                const params = new URLSearchParams({
+                    KEY: API_KEY.trim(),
+                    Type: "json",
+                    pIndex: "1",
+                    pSize: "10",
+                    ATPT_OFCDC_SC_CODE: ATPT_OFCDC_SC_CODE,
+                    SD_SCHUL_CODE: SD_SCHUL_CODE,
+                    MLSV_YMD: targetYmd
+                });
+
+                const response = await fetch(`${NEIS_MEAL_API_URL}?${params.toString()}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP 오류 상태: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                // 1) 정상 식단 데이터가 존재하는 경우
+                if (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) {
+                    noticeBanner.classList.add("hidden");
+                    const meals = data.mealServiceDietInfo[1].row;
+                    appState.lastFetchedMeals = meals;
+                    renderMealCards(meals);
+                    return;
+                }
+
+                // 2) RESULT 코드가 반환된 경우 (INFO-200: 해당하는 데이터가 없습니다 -> 주말/공휴일/방학)
+                const resultInfo = data.RESULT || (data.mealServiceDietInfo && data.mealServiceDietInfo[0]?.head?.[1]?.RESULT);
+                if (resultInfo) {
+                    if (resultInfo.CODE === "INFO-200") {
+                        noticeBanner.classList.add("hidden");
+                        appState.lastFetchedMeals = [];
+                        renderEmptyMealState();
+                    } else {
+                        // 인증키 만료/오류 등 기타 API 에러 시 샘플 데이터 폴백 제공
+                        noticeBanner.classList.remove("hidden");
+                        noticeText.textContent = `나이스 API 안내 (${resultInfo.MESSAGE}) - 샘플 화면으로 대체 표시합니다.`;
+                        const sampleMeals = getSampleMealData(targetYmd);
+                        appState.lastFetchedMeals = sampleMeals;
+                        renderMealCards(sampleMeals);
+                    }
+                    return;
+                }
+
+                appState.lastFetchedMeals = [];
+                renderEmptyMealState();
+
+            } catch (error) {
+                console.error("급식 데이터 조회 실패:", error);
+                noticeBanner.classList.remove("hidden");
+                noticeText.textContent = "네트워크 연결 또는 API 호출 제한으로 샘플 식단 데이터를 표시합니다.";
+                const sampleMeals = getSampleMealData(targetYmd);
+                appState.lastFetchedMeals = sampleMeals;
+                renderMealCards(sampleMeals);
+            }
+        }
+
+        /**
+         * 식단 카드 목록을 화면에 렌더링 (조식/중식/석식 구분, 음식 아이콘, 알레르기 하이라이트, 영양소 표시)
+         */
+        function renderMealCards(meals) {
+            const contentArea = document.getElementById("mealContentArea");
+
+            if (!meals || meals.length === 0) {
+                renderEmptyMealState();
+                return;
+            }
+
+            // 중식(2) -> 조식(1) -> 석식(3) 순으로 정렬
+            const sortedMeals = [...meals].sort((a, b) => {
+                const order = { "2": 1, "1": 2, "3": 3 };
+                return (order[a.MMEAL_SC_CODE] || 9) - (order[b.MMEAL_SC_CODE] || 9);
+            });
+
+            contentArea.innerHTML = sortedMeals.map(meal => {
+                // 식사 구분별 배지 테마 색상 지정
+                let mealBadgeClass = "bg-emerald-100 text-emerald-800";
+                let mealEmoji = "🍱";
+                if (meal.MMEAL_SC_CODE === "1") {
+                    mealBadgeClass = "bg-amber-100 text-amber-800";
+                    mealEmoji = "🌅";
+                } else if (meal.MMEAL_SC_CODE === "3") {
+                    mealBadgeClass = "bg-indigo-100 text-indigo-800";
+                    mealEmoji = "🌙";
+                }
+
+                // 메뉴 문자열 파싱 (<br/> 기준 분리)
+                const rawDishes = (meal.DDISH_NM || "").split(/<br\s*\/?>/i).filter(Boolean);
+                let matchedAllergyCount = 0;
+
+                const dishItemsHtml = rawDishes.map(rawDish => {
+                    const parsed = parseDishAndAllergies(rawDish);
+                    // 사용자가 선택한 알레르기와 겹치는 번호 추출
+                    const dangerAllergies = parsed.allergyNumbers.filter(num => appState.selectedAllergies.includes(num));
+                    const hasDanger = dangerAllergies.length > 0;
+                    if (hasDanger) matchedAllergyCount++;
+
+                    // 알레르기 번호 배지 생성
+                    const allergyBadgesHtml = parsed.allergyNumbers.map(num => {
+                        const isUserAllergy = appState.selectedAllergies.includes(num);
+                        const allergyName = ALLERGY_MAP[num] || `${num}번`;
+                        if (isUserAllergy) {
+                            return `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white shadow-2xs">⚠️ ${num}.${allergyName}</span>`;
+                        }
+                        return `<span class="inline-block px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500">${num}.${allergyName}</span>`;
+                    }).join(" ");
+
+                    return `
+                        <li class="p-3 rounded-2xl transition-all flex flex-col gap-1.5
+                            ${hasDanger 
+                                ? "bg-rose-50 border-2 border-rose-400 shadow-xs" 
+                                : "bg-slate-50/70 border border-slate-100"}">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-xl bg-white border border-slate-200/70 shadow-2xs flex items-center justify-center text-lg shrink-0 select-none" aria-hidden="true">${getFoodIcon(parsed.name)}</span>
+                                    <span class="text-base sm:text-[17px] font-bold leading-snug truncate
+                                        ${hasDanger ? "text-rose-900" : "text-slate-800"}">
+                                        ${escapeHtml(parsed.name)}
+                                    </span>
+                                </div>
+                                ${hasDanger ? `<span class="shrink-0 text-xs font-extrabold text-rose-600 bg-white px-2 py-0.5 rounded-full border border-rose-200">주의</span>` : ""}
+                            </div>
+                            ${parsed.allergyNumbers.length > 0 ? `<div class="flex flex-wrap gap-1 pl-10">${allergyBadgesHtml}</div>` : ""}
+                        </li>
+                    `;
+                }).join("");
+
+                // 영양 정보 파싱
+                const nutritionItems = (meal.NTR_INFO || "")
+                    .split(/<br\s*\/?>/i)
+                    .map(item => item.trim())
+                    .filter(Boolean);
+
+                return `
+                    <article class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/70 space-y-4">
+                        <!-- 카드 헤더: 식사 구분 및 총 칼로리 -->
+                        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-extrabold ${mealBadgeClass}">
+                                    <span>${mealEmoji}</span>
+                                    <span>오늘의 ${escapeHtml(meal.MMEAL_SC_NM || "식단")}</span>
+                                </span>
+                            </div>
+                            <div class="px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70 text-xs font-extrabold">
+                                🔥 ${escapeHtml(meal.CAL_INFO || "칼로리 미표기")}
+                            </div>
+                        </div>
+
+                        <!-- 선택된 알레르기 경고 요약 배너 -->
+                        ${matchedAllergyCount > 0 ? `
+                            <div class="p-3 rounded-2xl bg-rose-600 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm">
+                                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                                <span>설정한 알레르기 유발 메뉴가 <strong>${matchedAllergyCount}개</strong> 포함되어 있습니다!</span>
+                            </div>
+                        ` : ""}
+
+                        <!-- 메뉴 리스트 -->
+                        <ul class="space-y-2.5">
+                            ${dishItemsHtml}
+                        </ul>
+
+                        <!-- 주요 영양 정보 요약 -->
+                        ${nutritionItems.length > 0 ? `
+                            <div class="pt-3 border-t border-slate-100">
+                                <div class="text-xs font-bold text-slate-500 mb-2 flex items-center gap-1">
+                                    <i data-lucide="pie-chart" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                    <span>주요 영양 성분 정보</span>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                    ${nutritionItems.map(ntr => {
+                                        const [label, val] = ntr.split(":").map(s => s.trim());
+                                        return `
+                                            <div class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-[11px]">
+                                                <span class="text-slate-500 font-medium">${escapeHtml(label || "")}</span>
+                                                <span class="text-slate-800 font-bold">${escapeHtml(val || "")}</span>
+                                            </div>
+                                        `;
+                                    }).join("")}
+                                </div>
+                            </div>
+                        ` : ""}
+                    </article>
+                `;
+            }).join("");
+
+            lucide.createIcons();
+        }
+
+        /**
+         * 메뉴명 문자열에서 음식 이름과 괄호 속 알레르기 번호(1~19) 분리
+         * 예: "수제등심돈까스 (1.2.5.6.10.12)" -> { name: "수제등심돈까스", allergyNumbers: [1, 2, 5, 6, 10, 12] }
+         */
+        function parseDishAndAllergies(rawDish) {
+            const match = rawDish.match(/\(([0-9.\s]+)\)\s*$/);
+            if (!match) {
+                return { name: rawDish.trim(), allergyNumbers: [] };
+            }
+            const name = rawDish.slice(0, match.index).trim();
+            const allergyNumbers = match[1]
+                .split(".")
+                .map(n => parseInt(n.trim(), 10))
+                .filter(n => !isNaN(n) && n >= 1 && n <= 19);
+
+            return { name, allergyNumbers };
+        }
+
+        /**
+         * 급식 정보가 없는 날(주말, 공휴일, 방학 등) 안내 화면 렌더링
+         */
+        function renderEmptyMealState() {
+            const contentArea = document.getElementById("mealContentArea");
+            contentArea.innerHTML = `
+                <div class="bg-white rounded-3xl p-8 shadow-sm border border-slate-200/60 text-center space-y-3 my-2">
+                    <div class="text-5xl mb-2">🍽️</div>
+                    <h3 class="text-lg font-extrabold text-slate-800">등록된 급식 정보가 없습니다</h3>
+                    <p class="text-sm text-slate-500 leading-relaxed">
+                        주말, 공휴일 또는 방학 기간에는 급식이 제공되지 않습니다.<br/>
+                        상단의 날짜 버튼을 눌러 다른 평일을 확인해 보세요.
+                    </p>
+                </div>
+            `;
+        }
+
+        /**
+         * ===================================================================
+         * [이벤트 리스너 바인딩]
+         * ===================================================================
+         */
+        function bindEvents() {
+            // 이전 날 / 다음 날 / 오늘 버튼
+            document.getElementById("btnPrevDay").addEventListener("click", () => changeDateByDays(-1));
+            document.getElementById("btnNextDay").addEventListener("click", () => changeDateByDays(1));
+            document.getElementById("btnToday").addEventListener("click", () => {
+                appState.currentDate = new Date();
+                updateDateUI();
+                fetchAndRenderMeals();
+            });
+
+            // Date Picker 날짜 직접 변경
+            document.getElementById("datePicker").addEventListener("change", (e) => {
+                if (e.target.value) {
+                    const [year, month, day] = e.target.value.split("-").map(Number);
+                    appState.currentDate = new Date(year, month - 1, day);
+                    updateDateUI();
+                    fetchAndRenderMeals();
+                }
+            });
+
+            // 상단 알레르기 선택 빠른 초기화 버튼
+            document.getElementById("btnResetAllergyQuick").addEventListener("click", () => {
+                appState.selectedAllergies = [];
+                try {
+                    localStorage.setItem(STORAGE_KEYS.ALLERGIES, JSON.stringify([]));
+                } catch (e) {
+                    console.warn("localStorage 초기화 실패:", e);
+                }
+                updateAllergySummaryUI();
+                renderAllergyFilterChips();
+                renderMealCards(appState.lastFetchedMeals);
+            });
+
+            // 학교 검색 모달 열기/닫기/검색
+            document.getElementById("btnOpenSchoolModal").addEventListener("click", () => {
+                document.getElementById("schoolModal").classList.remove("hidden");
+                renderDefaultSchoolOption();
+            });
+            document.getElementById("btnCloseSchoolModal").addEventListener("click", () => {
+                document.getElementById("schoolModal").classList.add("hidden");
+            });
+            document.getElementById("btnSearchSchool").addEventListener("click", searchSchoolsFromNeis);
+            document.getElementById("inputSchoolSearch").addEventListener("keypress", (e) => {
+                if (e.key === "Enter") searchSchoolsFromNeis();
+            });
+
+            // 모달 배경 클릭 시 닫기 처리
+            document.getElementById("schoolModal").addEventListener("click", (e) => {
+                if (e.target.id === "schoolModal") e.target.classList.add("hidden");
+            });
+        }
+
+        /**
+         * ===================================================================
+         * [날짜 포맷 및 UI 업데이트 유틸리티]
+         * ===================================================================
+         */
+        function formatDateToYYYYMMDD(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, "0");
+            const d = String(date.getDate()).padStart(2, "0");
+            return `${y}${m}${d}`;
+        }
+
+        function formatDateToInputString(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, "0");
+            const d = String(date.getDate()).padStart(2, "0");
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatDateKorean(date) {
+            const days = ["일", "월", "화", "수", "목", "금", "토"];
+            const y = date.getFullYear();
+            const m = date.getMonth() + 1;
+            const d = date.getDate();
+            const dayName = days[date.getDay()];
+            return `${y}년 ${m}월 ${d}일 (${dayName})`;
+        }
+
+        function changeDateByDays(offset) {
+            const next = new Date(appState.currentDate);
+            next.setDate(next.getDate() + offset);
+            appState.currentDate = next;
+            updateDateUI();
+            fetchAndRenderMeals();
+        }
+
+        function updateDateUI() {
+            const dateTextEl = document.getElementById("displayDateText");
+            const datePickerEl = document.getElementById("datePicker");
+            
+            dateTextEl.textContent = formatDateKorean(appState.currentDate);
+            datePickerEl.value = formatDateToInputString(appState.currentDate);
+
+            // 주말인 경우 날짜 텍스트 색상 강조 (일요일 빨강, 토요일 파랑)
+            const day = appState.currentDate.getDay();
+            dateTextEl.classList.remove("text-slate-800", "text-rose-600", "text-blue-600");
+            if (day === 0) dateTextEl.classList.add("text-rose-600");
+            else if (day === 6) dateTextEl.classList.add("text-blue-600");
+            else dateTextEl.classList.add("text-slate-800");
+        }
+
+        function updateSchoolHeaderUI() {
+            const { SCHUL_NM, ATPT_OFCDC_SC_NM, SD_SCHUL_CODE } = appState.selectedSchool;
+            document.getElementById("displaySchoolName").textContent = SCHUL_NM;
+            document.getElementById("displaySchoolCode").textContent = `${ATPT_OFCDC_SC_NM || "교육청"} (${SD_SCHUL_CODE})`;
+        }
+
+        function updateAllergySummaryUI() {
+            const summaryBadge = document.getElementById("allergyActiveSummary");
+            const resetBtn = document.getElementById("btnResetAllergyQuick");
+            const count = appState.selectedAllergies.length;
+
+            if (count > 0) {
+                summaryBadge.textContent = `${count}개 선택됨`;
+                summaryBadge.classList.remove("hidden");
+                resetBtn.classList.remove("hidden");
+            } else {
+                summaryBadge.classList.add("hidden");
+                resetBtn.classList.add("hidden");
+            }
+        }
+
+        /**
+         * ===================================================================
+         * [상단 알레르기 둥근 알약(Pill) 4x4 그리드 렌더링 및 원클릭 토글]
+         * ===================================================================
+         */
+        function renderAllergyFilterChips() {
+            const container = document.getElementById("allergyFilterChipsContainer");
+            
+            // 4x4 그리드(총 16칸)에 맞춰 1번부터 16번 주요 알레르기 식품을 한 화면에 모두 표시
+            const entries = Object.entries(ALLERGY_MAP)
+                .filter(([numStr]) => Number(numStr) <= 16)
+                .sort(([numA], [numB]) => Number(numA) - Number(numB));
+
+            container.innerHTML = entries.map(([numStr, name]) => {
+                const num = Number(numStr);
+                const isSelected = appState.selectedAllergies.includes(num);
+                // 4x4 그리드 칸 안에 깔끔하게 들어가도록 괄호 부가설명 축약
+                const shortName = name.replace(/\(.*\)/, "");
+
+                // 둥근 알약 모양(rounded-full) 버튼, 최소 터치 높이 44px 확보
+                return `
+                    <button type="button" data-allergy-num="${num}"
+                        class="allergy-pill-btn w-full min-h-[44px] px-1.5 py-1 rounded-full text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1 border
+                        ${isSelected 
+                            ? "bg-rose-600 text-white border-rose-600 shadow-xs shadow-rose-200" 
+                            : "bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-slate-100"}">
+                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-extrabold shrink-0
+                            ${isSelected ? "bg-white text-rose-600" : "bg-slate-200/80 text-slate-600"}">
+                            ${num}
+                        </span>
+                        <span class="truncate">${shortName}</span>
+                    </button>
+                `;
+            }).join("");
+
+            // 클릭 한 번으로 즉시 선택/해제 및 식단표 재렌더링
+            container.querySelectorAll(".allergy-pill-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const num = Number(btn.getAttribute("data-allergy-num"));
+                    toggleAllergyFilter(num);
+                });
+            });
+        }
+
+        /**
+         * 메뉴명에 어울리는 음식 아이콘(이모지) 매칭 함수
+         */
+        function getFoodIcon(dishName) {
+            if (!dishName) return "🍽️";
+            const name = dishName.replace(/\s+/g, "");
+
+            // 1. 밥류 / 죽류 / 면류
+            if (/비빔밥|볶음밥|덮밥|카레|짜장|하이라이스|오므라이스|리조또/.test(name)) return "🍛";
+            if (/밥|쌀|현미|흑미|차수수|기장|잡곡|보리|콩밥|찰밥|곤드레|영양밥/.test(name)) return "🍚";
+            if (/죽|누룽지|스프/.test(name)) return "🥣";
+            if (/국수|면|우동|파스타|스파게티|라면|짜장면|짬뽕|쫄면|냉면|막국수|잡채|수제비|칼국수/.test(name)) return "🍜";
+            if (/떡국|떡볶이|만두|송편|인절미|경단|꿀떡/.test(name)) return "🥟";
+
+            // 2. 국 / 탕 / 찌개류
+            if (/국|탕|찌개|전골|육개장|갈비탕|설렁탕|미역국|된장국|김치찌개|순두부|부대찌개|어묵탕|감자탕|삼계탕/.test(name)) return "🍲";
+
+            // 3. 육류 / 튀김 / 구이
+            if (/돈까스|돈가스|치킨까스|생선까스|탕수육|강정|치킨|너겟|가라아게|튀김|고로케|핫도그|소시지/.test(name)) return "🍖";
+            if (/불고기|갈비|삼겹살|제육|보쌈|수육|스테이크|함박|떡갈비|닭갈비|닭볶음|찜닭|오리|장조림|훈제/.test(name)) return "🥩";
+            if (/계란|달걀|오믈렛|스크램블|메추리알/.test(name)) return "🥚";
+
+            // 4. 해산물 / 생선
+            if (/새우|대하|꽃게|게살|랍스터/.test(name)) return "🦐";
+            if (/오징어|낙지|문어|쭈꾸미|해물/.test(name)) return "🦑";
+            if (/고등어|갈치|삼치|연어|조기|임연수|꽁치|생선|코다리|동태|명태|북어|멸치|어묵/.test(name)) return "🐟";
+            if (/김구이|조미김|파래김|미역|다시마/.test(name)) return "🍙";
+
+            // 5. 김치 / 나물 / 샐러드 / 채소류
+            if (/김치|깍두기|석박지|열무|백김치|겉절이|동치미/.test(name)) return "🥬";
+            if (/샐러드|나물|무침|시금치|콩나물|숙주|미나리|오이|브로콜리|채소|야채|쌈|상추/.test(name)) return "🥗";
+            if (/감자|고구마/.test(name)) return "🥔";
+            if (/옥수수|콘/.test(name)) return "🌽";
+            if (/두부|순두부|연두부|콩자반/.test(name)) return "🧆";
+
+            // 6. 빵 / 디저트 / 과일 / 음료
+            if (/빵|토스트|샌드위치|햄버거|피자|와플|팬케이크|크로플|모닝빵|마늘빵|식빵/.test(name)) return "🥪";
+            if (/케이크|쿠키|마카롱|도넛|초코|파이|타르트|푸딩|젤리|아이스크림|요거트|요구르트/.test(name)) return "🧁";
+            if (/사과|배|포도|귤|오렌지|한라봉|천혜향|수박|참외|딸기|바나나|파인애플|키위|토마토|방울토마토|복숭아|자두|멜론|망고|블루베리|과일/.test(name)) return "🍎";
+            if (/우유|두유|주스|음료|식혜|수정과|에이드|차|라떼|코코아/.test(name)) return "🧃";
+
+            // 기본 식기 아이콘
+            return "🍽️";
+        }
+
+        function toggleAllergyFilter(num) {
+            const idx = appState.selectedAllergies.indexOf(num);
+            if (idx > -1) {
+                appState.selectedAllergies.splice(idx, 1);
+            } else {
+                appState.selectedAllergies.push(num);
+            }
+
+            try {
+                localStorage.setItem(STORAGE_KEYS.ALLERGIES, JSON.stringify(appState.selectedAllergies));
+            } catch (e) {
+                console.warn("localStorage 저장 실패:", e);
+            }
+
+            updateAllergySummaryUI();
+            renderAllergyFilterChips();
+            // 하단 식단표에 즉시 반영
+            renderMealCards(appState.lastFetchedMeals);
+        }
+
+        /**
+         * ===================================================================
+         * [학교 검색 및 선택 모달 로직]
+         * ===================================================================
+         */
+        function renderDefaultSchoolOption() {
+            const resultBox = document.getElementById("schoolSearchResults");
+            renderSchoolListItems([DEFAULT_SCHOOL], "기본 지정 학교");
+        }
+
+        async function searchSchoolsFromNeis() {
+            const eduCode = document.getElementById("selectEduOffice").value;
+            const keyword = document.getElementById("inputSchoolSearch").value.trim();
+            const resultBox = document.getElementById("schoolSearchResults");
+
+            if (!keyword) {
+                resultBox.innerHTML = `<p class="text-center text-sm text-slate-400 py-8">검색할 학교 이름을 입력해 주세요.</p>`;
+                return;
+            }
+
+            resultBox.innerHTML = `<div class="text-center py-8 text-sm text-slate-500">학교 정보를 검색하고 있습니다...</div>`;
+
+            // API 키 미설정 시 기본 학교 필터링 제공
+            if (!API_KEY || API_KEY === "여기에_인증키_입력") {
+                if ("대전장대중학교".includes(keyword)) {
+                    renderSchoolListItems([DEFAULT_SCHOOL], "기본 학교 데이터");
+                } else {
+                    resultBox.innerHTML = `<p class="text-center text-sm text-slate-500 py-8">API 인증키가 설정되지 않아 기본 학교(대전장대중학교)만 선택 가능합니다.</p>`;
+                }
+                return;
+            }
+
+            try {
+                const params = new URLSearchParams({
+                    KEY: API_KEY.trim(),
+                    Type: "json",
+                    pIndex: "1",
+                    pSize: "20",
+                    SCHUL_NM: keyword
+                });
+                if (eduCode) {
+                    params.append("ATPT_OFCDC_SC_CODE", eduCode);
+                }
+
+                const res = await fetch(`${NEIS_SCHOOL_API_URL}?${params.toString()}`);
+                const data = await res.json();
+
+                if (data.schoolInfo && data.schoolInfo[1] && data.schoolInfo[1].row) {
+                    renderSchoolListItems(data.schoolInfo[1].row, `검색 결과 (${data.schoolInfo[1].row.length}건)`);
+                } else {
+                    // 대전장대중학교 검색 시 API 응답 지연 대비 폴백
+                    if (keyword.includes("장대중")) {
+                        renderSchoolListItems([DEFAULT_SCHOOL], "추천 학교");
+                    } else {
+                        resultBox.innerHTML = `<p class="text-center text-sm text-slate-400 py-8">일치하는 학교를 찾지 못했습니다.<br/>교육청 선택을 '전체 교육청'으로 변경해 보세요.</p>`;
+                    }
+                }
+            } catch (err) {
+                console.error("학교 검색 오류:", err);
+                renderSchoolListItems([DEFAULT_SCHOOL], "기본 학교 (오프라인 폴백)");
+            }
+        }
+
+        function renderSchoolListItems(schools, sectionTitle) {
+            const resultBox = document.getElementById("schoolSearchResults");
+            resultBox.innerHTML = `
+                <div class="text-xs font-bold text-slate-400 px-1 mb-1">${sectionTitle}</div>
+                ${schools.map((school, idx) => {
+                    const isCurrent = school.SD_SCHUL_CODE === appState.selectedSchool.SD_SCHUL_CODE;
+                    return `
+                        <button type="button" data-school-idx="${idx}"
+                            class="school-select-btn w-full min-h-[56px] p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2
+                            ${isCurrent ? "bg-emerald-50 border-emerald-300" : "bg-white border-slate-200 hover:bg-slate-50"}">
+                            <div>
+                                <div class="font-bold text-base text-slate-900 flex items-center gap-1.5">
+                                    <span>${escapeHtml(school.SCHUL_NM)}</span>
+                                    ${isCurrent ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-600 text-white">선택됨</span>` : ""}
+                                </div>
+                                <div class="text-xs text-slate-500 mt-0.5">
+                                    ${escapeHtml(school.ATPT_OFCDC_SC_NM || "")} · 코드: ${escapeHtml(school.SD_SCHUL_CODE)}
+                                </div>
+                                ${school.ORG_RDNMA ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[320px]">${escapeHtml(school.ORG_RDNMA)}</div>` : ""}
+                            </div>
+                            <i data-lucide="check-circle-2" class="w-5 h-5 ${isCurrent ? "text-emerald-600" : "text-slate-300"} shrink-0"></i>
+                        </button>
+                    `;
+                }).join("")}
+            `;
+
+            lucide.createIcons();
+
+            // 학교 선택 클릭 이벤트 바인딩
+            resultBox.querySelectorAll(".school-select-btn").forEach((btn, idx) => {
+                btn.addEventListener("click", () => {
+                    const chosen = schools[idx];
+                    appState.selectedSchool = {
+                        ATPT_OFCDC_SC_CODE: chosen.ATPT_OFCDC_SC_CODE,
+                        ATPT_OFCDC_SC_NM: chosen.ATPT_OFCDC_SC_NM,
+                        SD_SCHUL_CODE: chosen.SD_SCHUL_CODE,
+                        SCHUL_NM: chosen.SCHUL_NM,
+                        ORG_RDNMA: chosen.ORG_RDNMA || ""
+                    };
+
+                    try {
+                        localStorage.setItem(STORAGE_KEYS.SCHOOL, JSON.stringify(appState.selectedSchool));
+                    } catch (e) {
+                        console.warn("학교 정보 저장 실패:", e);
+                    }
+
+                    updateSchoolHeaderUI();
+                    document.getElementById("schoolModal").classList.add("hidden");
+                    fetchAndRenderMeals();
+                });
+            });
+        }
+
+        /**
+         * ===================================================================
+         * [샘플 데이터 & 보안 유틸리티]
+         * API 키가 비어있거나 네트워크 차단 환경에서도 UI가 깨지지 않도록 지원
+         * ===================================================================
+         */
+        function getSampleMealData(ymd) {
+            return [
+                {
+                    MMEAL_SC_CODE: "2",
+                    MMEAL_SC_NM: "중식",
+                    MLSV_YMD: ymd,
+                    CAL_INFO: "845.2 Kcal",
+                    DDISH_NM: "차수수밥<br/>한우미역국 (5.6.16)<br/>수제등심돈까스 (1.2.5.6.10.12)<br/>매콤콩나물무침 (5)<br/>배추김치 (9)<br/>친환경사과",
+                    NTR_INFO: "탄수화물(g) : 112.4<br/>단백질(g) : 38.6<br/>지방(g) : 25.1<br/>비타민A(R.E) : 210.5<br/>칼슘(mg) : 185.0<br/>철분(mg) : 4.2"
+                }
+            ];
+        }
+
+        function escapeHtml(str) {
+            if (!str) return "";
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
